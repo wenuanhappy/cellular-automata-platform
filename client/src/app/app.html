@@ -1,0 +1,286 @@
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">CA</div>
+      <div>
+        <h1>元胞自动机学习平台</h1>
+        <p>局部规则 · 全局涌现 · 可视化实验</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <label class="user-field">
+        <span>学习者</span>
+        <input [(ngModel)]="username" type="text" maxlength="24" />
+      </label>
+      <span class="status-pill" [class.online]="backendStatus === 'online'" [class.offline]="backendStatus === 'offline'">
+        @if (backendStatus === 'online') {
+          <svg lucideWifi size="16"></svg>
+        } @else {
+          <svg lucideWifiOff size="16"></svg>
+        }
+        {{ backendLabel }}
+      </span>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="model-rail">
+      <div class="rail-heading">
+        <svg lucideBrain size="18"></svg>
+        <span>模型库</span>
+      </div>
+      <div class="model-list">
+        @for (model of models; track model.key) {
+          <button class="model-item" [class.active]="activeModel === model.key" (click)="setModel(model.key)">
+            <span class="dot" [style.background]="model.color"></span>
+            <span>
+              <strong>{{ model.name }}</strong>
+              <small>{{ model.family }}</small>
+            </span>
+          </button>
+        }
+      </div>
+      <div class="model-summary">
+        <strong>{{ activeDefinition.name }}</strong>
+        <p>{{ activeDefinition.summary }}</p>
+      </div>
+    </aside>
+
+    <section class="simulator">
+      <div class="panel toolbar">
+        <div class="metric">
+          <svg lucideGauge size="17"></svg>
+          <span>第 {{ generation }} 代</span>
+        </div>
+        <div class="metric">
+          <svg lucideZap size="17"></svg>
+          <span>活跃 {{ liveCount }}</span>
+        </div>
+        <div class="button-row">
+          <button class="icon-button primary" (click)="stepForward(true)" title="单步">
+            <svg lucideStepForward size="18"></svg>
+            <span>单步</span>
+          </button>
+          <button class="icon-button" (click)="togglePlay()" [class.running]="running" title="运行/暂停">
+            @if (running) {
+              <svg lucidePause size="18"></svg>
+              <span>暂停</span>
+            } @else {
+              <svg lucidePlay size="18"></svg>
+              <span>运行</span>
+            }
+          </button>
+          <button class="icon-button" (click)="undo()" title="回退">
+            <svg lucideChevronLeft size="18"></svg>
+            <span>回退</span>
+          </button>
+          <button class="icon-button" (click)="reset()" title="重置">
+            <svg lucideRefreshCcw size="18"></svg>
+            <span>重置</span>
+          </button>
+          <button class="icon-button" (click)="randomize()" title="随机">
+            <svg lucideSparkles size="18"></svg>
+            <span>随机</span>
+          </button>
+        </div>
+        <label class="speed-control">
+          <span>速度</span>
+          <input [(ngModel)]="speed" (ngModelChange)="speedChanged()" type="range" min="1" max="9" />
+        </label>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas
+          #mainCanvas
+          class="main-canvas"
+          (mousedown)="onCanvasDown($event)"
+          (mousemove)="onCanvasMove($event)"
+          (mouseup)="onCanvasUp()"
+          (mouseleave)="onCanvasUp()"
+        ></canvas>
+      </div>
+
+      <div class="panel editor">
+        <div class="editor-block">
+          <label>
+            <span>标题</span>
+            <input [(ngModel)]="patternTitle" type="text" maxlength="40" />
+          </label>
+          <div class="template-strip">
+            @for (template of activeDefinition.templates; track template) {
+              <button (click)="applyTemplate(template)">{{ template }}</button>
+            }
+          </div>
+        </div>
+
+        @if (activeModel === 'life') {
+          <div class="editor-block compact">
+            <label>
+              <span>邻居</span>
+              <select [(ngModel)]="neighborType" (ngModelChange)="draw()">
+                <option value="moore">摩尔邻居</option>
+                <option value="vonNeumann">冯·诺依曼</option>
+              </select>
+            </label>
+            <label>
+              <span>生存 S</span>
+              <input [(ngModel)]="survivalRule" (ngModelChange)="draw()" />
+            </label>
+            <label>
+              <span>诞生 B</span>
+              <input [(ngModel)]="birthRule" (ngModelChange)="draw()" />
+            </label>
+          </div>
+        } @else if (isOneDimensional) {
+          <div class="editor-block compact">
+            <label>
+              <span>规则号</span>
+              <input [ngModel]="activeModel === 'rule30' ? 30 : 110" disabled />
+            </label>
+            <div class="rule-bits">
+              @for (entry of ruleTable; track entry.pattern) {
+                <span>{{ entry.pattern }} → {{ entry.output }}</span>
+              }
+            </div>
+          </div>
+        } @else {
+          <div class="editor-block compact">
+            <label>
+              <span>状态数</span>
+              <input [ngModel]="activeDefinition.states.length" disabled />
+            </label>
+            <div class="state-legend">
+              @for (state of activeDefinition.states; track state; let i = $index) {
+                <span><i [style.background]="palette()[i]"></i>{{ state }}</span>
+              }
+            </div>
+          </div>
+        }
+
+        <div class="editor-actions">
+          <button class="icon-button" (click)="savePattern()">
+            <svg lucideSave size="17"></svg>
+            <span>保存</span>
+          </button>
+          <button class="icon-button" (click)="exportPattern()">
+            <svg lucideDownload size="17"></svg>
+            <span>导出</span>
+          </button>
+          <button class="icon-button" (click)="openImportDialog()">
+            <svg lucideUpload size="17"></svg>
+            <span>导入</span>
+          </button>
+          <input #fileInput hidden type="file" accept="application/json" (change)="importPattern($event)" />
+        </div>
+      </div>
+    </section>
+
+    <aside class="learning-panel">
+      <nav class="tabs">
+        <button [class.active]="activeTab === 'learn'" (click)="setTab('learn')">
+          <svg lucideBookOpen size="16"></svg>
+          学习
+        </button>
+        <button [class.active]="activeTab === 'tests'" (click)="setTab('tests')">
+          <svg lucideCheck size="16"></svg>
+          测试
+        </button>
+        <button [class.active]="activeTab === 'three'" (click)="setTab('three')">
+          <svg lucideRotate3d size="16"></svg>
+          3D
+        </button>
+        <button [class.active]="activeTab === 'storage'" (click)="setTab('storage')">
+          <svg lucideDatabase size="16"></svg>
+          保存
+        </button>
+      </nav>
+
+      @if (activeTab === 'learn') {
+        <section class="tab-page">
+          <div class="inspector">
+            <div>
+              <small>选中格</small>
+              <strong>({{ selectedCell.row }}, {{ selectedCell.col }}) · {{ stateLabel }}</strong>
+            </div>
+            <div>
+              <small>{{ isOneDimensional ? '邻域编码' : '邻居数' }}</small>
+              <strong>{{ selectedNeighborCount }}</strong>
+            </div>
+          </div>
+          <div class="rule-card">
+            <span class="pulse"></span>
+            <p>{{ ruleExplanation }}</p>
+          </div>
+          <div class="lesson-list">
+            @for (lesson of activeLessons; track lesson.title) {
+              <article>
+                <h3>{{ lesson.title }}</h3>
+                <p>{{ lesson.focus }}</p>
+                <small>{{ lesson.detail }}</small>
+              </article>
+            }
+          </div>
+        </section>
+      } @else if (activeTab === 'tests') {
+        <section class="tab-page test-list">
+          @for (test of tests; track test.id) {
+            <article [class.current]="test.model === activeModel">
+              <div>
+                <strong>{{ test.title }}</strong>
+                <span>{{ test.target }}</span>
+              </div>
+              <div class="test-actions">
+                <button (click)="loadScenario(test)">
+                  <svg lucideBox size="15"></svg>
+                  场景
+                </button>
+                <button (click)="runScenario(test)">
+                  <svg lucideFastForward size="15"></svg>
+                  演示
+                </button>
+                <button (click)="submitTest(test)">
+                  <svg lucideCheck size="15"></svg>
+                  判分
+                </button>
+              </div>
+              @if (testResults[test.id]) {
+                <p class="test-result" [class.pass]="testResults[test.id].passed">
+                  {{ testResults[test.id].source === 'backend' ? '后端' : '本地' }}：{{ testResults[test.id].message }}
+                </p>
+              }
+            </article>
+          }
+        </section>
+      } @else if (activeTab === 'three') {
+        <section class="tab-page three-page">
+          <canvas #threeCanvas class="three-canvas"></canvas>
+          <div class="three-meta">
+            <svg lucideHistory size="17"></svg>
+            <span>最近 {{ history.length + 1 }} 个状态按时间堆叠</span>
+          </div>
+        </section>
+      } @else {
+        <section class="tab-page storage-list">
+          <div class="storage-head">
+            <span>IndexedDB 自动保存</span>
+            <strong>{{ lastSaved || '等待变化' }}</strong>
+          </div>
+          @for (pattern of savedPatterns; track pattern.title + pattern.updatedAt) {
+            <button class="saved-item" (click)="loadSavedPattern(pattern)">
+              <span>
+                <strong>{{ pattern.title }}</strong>
+                <small>{{ pattern.modelKey }} · 第 {{ pattern.generation }} 代</small>
+              </span>
+            </button>
+          } @empty {
+            <p class="empty">暂无保存模式</p>
+          }
+        </section>
+      }
+    </aside>
+  </main>
+
+  @if (toast) {
+    <div class="toast">{{ toast }}</div>
+  }
+</div>

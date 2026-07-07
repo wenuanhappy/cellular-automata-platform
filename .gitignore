@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+target/
+*.jar
+*.war
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Docker volumes (sensitive data)
+infra/mysql-data/
+
+# Environment files (may contain secrets)
+.env
+*.env.local
+
+# Cache
+.cache/
+.npm/
+.m2/
